@@ -2,10 +2,10 @@ return {
 	{
 		"mrjones2014/smart-splits.nvim",
 		lazy = false,
-		build = "./kitty/install-kittens.bash",
+		dependencies = { "smart-splits-nvim/backend-kitty" },
 		config = function()
 			-- Kitty integration
-			require("smart-splits").setup({ multiplexer_integration = "kitty" })
+			require("smart-splits").setup({ mux = { backend = "smart-splits-backend-kitty" } })
 
 			-- Move between splits
 			vim.keymap.set("n", "<C-h>", require("smart-splits").move_cursor_left)
