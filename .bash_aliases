@@ -6,6 +6,7 @@ alias l="ls --icons=always"
 alias lg='lazygit'
 alias ll="ls --icons=always --all --long --git"
 alias ls="eza --group-directories-first"
+alias mtd="make-ticket-dir.sh"
 alias nv='nvim .'
 alias nvf='nvim $(fzf)'
 alias orca='uv run -p 3.11 --project ~/repos/orca_cli orca_cli'

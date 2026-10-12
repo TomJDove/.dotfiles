@@ -14,6 +14,10 @@ vim.keymap.set("n", "<leader>D", "<CMD> NoiceDismiss <CR>", { desc = "Dismiss no
 -- Navigation keymaps removed - handled by smart-splits plugin
 -- (See .config/nvim/lua/plugins/nvim-tmux-navigator.lua)
 
+-- Arrow keys: jump 5 lines and recenter, for reading through a file
+vim.keymap.set({ "n", "x" }, "<Down>", "5jzz", { desc = "Down 5 lines (centered)" })
+vim.keymap.set({ "n", "x" }, "<Up>", "5kzz", { desc = "Up 5 lines (centered)" })
+
 -- Tmux sessionizer
 vim.keymap.set("n", "<C-f>", "<cmd>silent !tmux neww tmux-sessionizer<CR>", { noremap = true, silent = true })
 -- vim.keymap.set("n", "<M-h>", "<cmd>silent !tmux neww tmux-sessionizer -s 0<CR>")
