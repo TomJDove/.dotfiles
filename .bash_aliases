@@ -6,10 +6,11 @@ alias l="ls --icons=always"
 alias lg='lazygit'
 alias ll="ls --icons=always --all --long --git"
 alias ls="eza --group-directories-first"
-alias mtd="make-ticket-dir.sh"
+alias mtd="mkdir $(make-ticket-dir.sh)"
 alias nv='nvim .'
 alias nvf='nvim $(fzf)'
 alias orca='uv run -p 3.11 --project ~/repos/orca_cli orca_cli'
+alias prs='vivaldi $HOME/.local/state/pr-status/index.html'
 alias rcedit="nvim ~/.bashrc"
 alias rcsource="source ~/.bashrc"
 alias sp='kitten icat'
@@ -19,9 +20,21 @@ alias tms='tmux-sessionizer'
 alias uvrt='uv run pytest --show-capture=no --disable-warnings'
 alias stt='kitty @ set-tab-title'
 
+uvr() {
+    local cmd
+    cmd="$(uv-run-command.sh "$@")" || return
+    [ -n "$cmd" ] || return
+    history -s "$cmd"
+    eval "$cmd"
+}
+
+uvd() {
+    uvr -d "$@"
+}
+
 # Create directory and cd into it
 mkcd () {
-    mkdir -p "$1" && cd "$1" || exit
+    mkdir -p "$1" && cd "$1" || return
 }
 
 # Set test directory, test branch, open current ticket note

@@ -46,6 +46,20 @@ vim.keymap.set("n", "<leader>cz", "<cmd>cclose<CR><cmd>ZenMode<CR>", { desc = "C
 -- Use :W as :noau w
 vim.api.nvim_create_user_command("W", "noautocmd w <args>", { nargs = "*" })
 
+-- Attach to a debugpy server, e.g. one started by `uv-run-command.sh -d`
+vim.keymap.set("n", "<leader>da", function()
+	require("dap").run({
+		name = "Attach to debugpy",
+		type = "python",
+		request = "attach",
+		connect = {
+			host = "127.0.0.1",
+			port = 1234,
+		},
+		justMyCode = false,
+	})
+end, { desc = "Attach to debugpy (127.0.0.1:1234)" })
+
 -- Toggle render markdown
 vim.keymap.set("n", "<leader>mt", "<cmd>RenderMarkdown toggle<CR>", { desc = "Toggle markdown rendering" })
 

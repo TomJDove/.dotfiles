@@ -40,7 +40,7 @@ def handle_result(args: Sequence[str], answer: object, target_window_id: int, bo
     window = boss.window_id_map.get(target_window_id)
     if window is None:
         return
-    tab = boss.tab_for_window(window)
+    tab = boss.tab_for_id(window.tab_id)
     if tab is None:
         return
 
