@@ -1,16 +1,17 @@
 alias aledit="nvim ~/.bash_aliases"
 alias alsource="source ~/.bash_aliases"
+alias builds='vivaldi $HOME/.local/state/build-status/index.html'
 alias c='xclip -selection clipboard'
 alias cdf='cd $(traverse-directories)'
 alias l="ls --icons=always"
 alias lg='lazygit'
 alias ll="ls --icons=always --all --long --git"
 alias ls="eza --group-directories-first"
-alias mtd="mkdir $(make-ticket-dir.sh)"
 alias nv='nvim .'
 alias nvf='nvim $(fzf)'
 alias orca='uv run -p 3.11 --project ~/repos/orca_cli orca_cli'
-alias prs='vivaldi $HOME/.local/state/pr-status/index.html'
+alias prs='vivaldi http://localhost:8765'
+alias fprs='GH_TOKEN=$(cat $HOME/.config/pr-status/gh-token) /home/tom/.local/bin/claude -p "/pr-status" --allowedTools "Skill" "Bash(python3 /home/tom/.claude/skills/pr-status/fetch_prs.py:*)'
 alias rcedit="nvim ~/.bashrc"
 alias rcsource="source ~/.bashrc"
 alias sp='kitten icat'
@@ -19,6 +20,14 @@ alias tma='tmux attach -t'
 alias tms='tmux-sessionizer'
 alias uvrt='uv run pytest --show-capture=no --disable-warnings'
 alias stt='kitty @ set-tab-title'
+
+mtd() {
+    local ticket_dir
+    ticket_dir="$(make-ticket-dir.sh "$@")" || return
+    [ -n "$ticket_dir" ] || return
+    mkdir -p "$ticket_dir"
+    cd "$ticket_dir" || return
+}
 
 uvr() {
     local cmd

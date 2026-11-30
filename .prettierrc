@@ -1,7 +1,7 @@
 {
     "bracketSpacing": false,
     "embeddedLanguageFormatting": "off",
-    "endOfLine": "lf"
+    "endOfLine": "lf",
     "printWidth": 120,
     "proseWrap": "never",
     "singleQuote": false,
