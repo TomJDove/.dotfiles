@@ -1,5 +1,6 @@
 return {
 	dir = "~/projects/call-path.nvim",
+	enabled = false,
 	config = function()
 		require("call-path").setup()
 

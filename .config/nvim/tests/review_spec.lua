@@ -164,19 +164,37 @@ check("commit: message shown", sidebar_text():find("feature: change keep", 1, tr
 data = diff.get_buf_data(keep_buf)
 check("commit: reference is the parent", data ~= nil and data.ref_text == "one\ntwo\nthree\n", data and data.ref_text)
 
--- Commit target when the disk has moved on: a read-only snapshot is used instead.
+-- Reviewing the checked-out commit follows edits made outside Neovim, with no focus change or manual refresh.
 write("src/keep.lua", { "one", "TWO", "three", "four", "drifted" })
-vim.cmd("checktime")
-review.refresh()
-settle()
-check("commit: drifted real file loses its overlay", diff.get_buf_data(keep_buf) == nil)
-vim.api.nvim_feedkeys("]f", "x", false)
+vim.wait(3500, function()
+	return false
+end)
+data = diff.get_buf_data(keep_buf)
+check("commit at HEAD: real file keeps its overlay", data ~= nil and data.overlay == true)
+check("commit at HEAD: outside edit is picked up", vim.api.nvim_buf_get_lines(keep_buf, 4, 5, false)[1] == "drifted")
+check("commit at HEAD: still diffed against the parent", data ~= nil and data.ref_text == "one\ntwo\nthree\n")
+write("src/watched.lua", { "x" })
+sh("git add src/watched.lua && git commit -q --amend --no-edit")
+vim.wait(3500, function()
+	return false
+end)
+check("commit at HEAD: amended commit is followed", statuses()["src/watched.lua"] == "A", vim.inspect(statuses()))
+sh("git reset -q --soft " .. feature_commit .. " && git rm -q --cached src/watched.lua && rm src/watched.lua")
+
+-- An older commit whose files have since changed on disk is shown as read-only snapshots.
+vim.cmd("Review commit " .. sh("git rev-list --max-parents=0 HEAD"))
 settle()
 local name = vim.api.nvim_buf_get_name(0)
-check("commit: snapshot opened", name:find("^review://") ~= nil and not vim.bo.modifiable, name)
+check("old commit: snapshot opened", name:find("^review://") ~= nil and not vim.bo.modifiable, name)
 data = diff.get_buf_data(0)
-check("commit: snapshot diffed against parent", data ~= nil and data.overlay and data.ref_text == "one\ntwo\nthree\n")
-check("commit: snapshot has filetype", vim.bo.filetype == "lua", vim.bo.filetype)
+check("old commit: snapshot diffed against parent", data ~= nil and data.overlay and data.ref_text == "")
+check("old commit: snapshot has filetype", vim.bo.filetype == "lua", vim.bo.filetype)
+local snapshot_lines = vim.api.nvim_buf_line_count(0)
+vim.cmd("edit")
+settle()
+data = diff.get_buf_data(0)
+check(":e on a snapshot keeps its content", vim.api.nvim_buf_line_count(0) == snapshot_lines and snapshot_lines > 0)
+check(":e on a snapshot keeps its diff", data ~= nil and data.overlay == true and not vim.bo.modifiable)
 local snapshot_buf = vim.api.nvim_get_current_buf()
 
 -- Branch target: checked-out branch against its merge-base with develop.

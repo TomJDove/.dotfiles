@@ -11,6 +11,7 @@ local M = {}
 
 local SIDEBAR_WIDTH = 36
 local SCROLL_STEP = 5
+local WATCH_INTERVAL_MS = 2000
 -- How strongly added lines are tinted green, from 0 (invisible) to 1 (solid).
 local ADD_TINT = 0.1
 local ns = vim.api.nvim_create_namespace("review")
@@ -123,7 +124,18 @@ local function load(spec, root)
 		if not rev_exists(root, spec.arg) then
 			return nil, "Unknown commit: " .. spec.arg
 		end
+		local head = git_line(root, { "rev-parse", "--verify", "--quiet", "HEAD" })
+		if spec.follow_head and head and head ~= spec.arg then
+			-- The reviewed commit was HEAD and has been amended (same parent, new hash): follow it.
+			local function parent(rev)
+				return git_line(root, { "rev-parse", "--verify", "--quiet", rev .. "^" })
+			end
+			if parent(head) == parent(spec.arg) then
+				spec.arg = head
+			end
+		end
 		data.target = spec.arg
+		data.at_head = head == spec.arg
 		data.base = rev_exists(root, spec.arg .. "^") and (spec.arg .. "^") or empty_tree(root)
 		data.title = "Commit " .. short(spec.arg)
 		data.header = lines_of(git(root, { "show", "-s", "--format=%an, %ar%n%s", spec.arg }))
@@ -170,6 +182,9 @@ local function is_live(file)
 			file.live = false
 		elseif not state.target then
 			file.live = true
+		elseif state.at_head then
+			-- The commit is checked out: show the real file, so edits made on top of it appear in the diff as they happen.
+			file.live = vim.uv.fs_stat(state.root .. "/" .. file.path) ~= nil
 		else
 			local wanted = git_line(state.root, { "rev-parse", state.target .. ":" .. file.path })
 			local on_disk = git_line(state.root, { "hash-object", "--", file.path })
@@ -470,24 +485,18 @@ local function main_win()
 end
 
 --- Show a read-only copy of a file at a revision, for versions that are not what is on disk.
-local function show_snapshot(file)
+--- Fill a snapshot buffer with its file's content. Also run when the buffer is re-read (`:e`), which resets it.
+local function fill_snapshot(buf)
+	local file = state.snapshots[buf]
 	local deleted = file.status == "D"
 	local rev = deleted and state.base or state.target
-	local name = ("review://%s/%s"):format(short(rev), file.path)
-	for buf in pairs(state.snapshots) do
-		if vim.api.nvim_buf_is_valid(buf) and vim.api.nvim_buf_get_name(buf) == name then
-			vim.api.nvim_win_set_buf(0, buf)
-			return
-		end
-	end
-
 	local lines = lines_of(git(state.root, { "show", rev .. ":" .. file.path }))
-	local buf = vim.api.nvim_create_buf(false, true)
+	vim.bo[buf].modifiable = true
 	vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-	vim.api.nvim_buf_set_name(buf, name)
+	vim.bo[buf].buftype = "nowrite"
+	vim.bo[buf].swapfile = false
+	vim.bo[buf].modified = false
 	vim.bo[buf].modifiable = false
-	state.snapshots[buf] = file
-	vim.api.nvim_win_set_buf(0, buf)
 	local filetype = vim.filetype.match({ filename = file.path, buf = buf })
 	if filetype then
 		vim.bo[buf].filetype = filetype
@@ -501,6 +510,24 @@ local function show_snapshot(file)
 	else
 		require("mini.diff").enable(buf)
 	end
+end
+
+--- Show a read-only copy of a file at a revision, for versions that are not what is on disk.
+local function show_snapshot(file)
+	local rev = file.status == "D" and state.base or state.target
+	local name = ("review://%s/%s"):format(short(rev), file.path)
+	for buf in pairs(state.snapshots) do
+		if vim.api.nvim_buf_is_valid(buf) and vim.api.nvim_buf_get_name(buf) == name then
+			vim.api.nvim_win_set_buf(0, buf)
+			return
+		end
+	end
+
+	local buf = vim.api.nvim_create_buf(false, true)
+	vim.api.nvim_buf_set_name(buf, name)
+	state.snapshots[buf] = file
+	vim.api.nvim_win_set_buf(0, buf)
+	fill_snapshot(buf)
 end
 
 --- Run `fn` once mini.diff has computed the hunks of `buf` against its current reference text.
@@ -679,6 +706,43 @@ local function notify_error(message)
 	vim.notify("Review: " .. message, vim.log.levels.ERROR)
 end
 
+--- Poll for changes made outside Neovim, so the review follows edits and commits as they happen.
+---
+--- Changed files are re-read into their buffers (which re-diffs them); the file list is only rebuilt when
+--- `git status` or HEAD actually changes.
+local function start_watching()
+	local timer = assert(vim.uv.new_timer())
+	state.timer = timer
+	local status = { "git", "--no-optional-locks", "status", "--porcelain=v2", "--branch", "--untracked-files=all" }
+	local last = vim.system(status, { cwd = state.root, text = true }):wait().stdout
+	local busy = false
+	timer:start(WATCH_INTERVAL_MS, WATCH_INTERVAL_MS, function()
+		if busy then
+			return
+		end
+		busy = true
+		local root = state and state.root
+		if not root or state.timer ~= timer then
+			return
+		end
+		vim.system(status, { cwd = root, text = true }, function(res)
+			vim.schedule(function()
+				busy = false
+				if not state or state.timer ~= timer then
+					return
+				end
+				if vim.fn.getcmdwintype() == "" and vim.fn.mode() ~= "c" then
+					vim.cmd("silent! checktime")
+				end
+				if res.code == 0 and res.stdout ~= last then
+					last = res.stdout
+					M.refresh()
+				end
+			end)
+		end)
+	end)
+end
+
 function M.refresh()
 	if not state then
 		return
@@ -700,6 +764,10 @@ function M.close()
 	end
 	local old = state
 	state = nil
+	if old.timer then
+		old.timer:stop()
+		old.timer:close()
+	end
 	pcall(vim.api.nvim_del_augroup_by_name, "ReviewMode")
 	pcall(vim.keymap.del, "n", "]f")
 	pcall(vim.keymap.del, "n", "[f")
@@ -737,6 +805,7 @@ function M.start(spec)
 	if spec.kind == "commit" then
 		-- Pin the commit, so the review does not drift if HEAD moves.
 		spec.arg = git_line(root, { "rev-parse", "--verify", "--quiet", spec.arg .. "^{commit}" }) or spec.arg
+		spec.follow_head = spec.arg == git_line(root, { "rev-parse", "--verify", "--quiet", "HEAD" })
 	end
 	local data, err = load(spec, root)
 	if not data then
@@ -798,6 +867,16 @@ function M.start(spec)
 			M.refresh()
 		end,
 	})
+	vim.api.nvim_create_autocmd("BufReadCmd", {
+		group = group,
+		pattern = "review://*",
+		callback = function(args)
+			if state and state.snapshots[args.buf] then
+				fill_snapshot(args.buf)
+			end
+		end,
+	})
+	start_watching()
 	vim.api.nvim_create_autocmd("BufWritePost", { group = group, callback = vim.schedule_wrap(M.refresh) })
 	vim.api.nvim_create_autocmd("WinClosed", {
 		group = group,

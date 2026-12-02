@@ -39,31 +39,13 @@ return {
 				update_in_insert = false,
 			})
 
-			-- Enable basedpyright
-			vim.lsp.config("basedpyright", {
-				capabilities = capabilities,
-				settings = {
-					basedpyright = {
-						-- Using Ruff's import organizer
-						disableOrganizeImports = true,
-					},
-					python = {
-						analysis = {
-							-- Enable analysis for refactoring support, while Ruff handles linting
-							typeCheckingMode = "basic",
-						},
-					},
-				},
-			})
-			vim.lsp.enable("basedpyright")
-
 			-- Enable ruff
 			vim.lsp.config("ruff", {
 				capabilities = capabilities,
 			})
 			vim.lsp.enable("ruff")
 
-			-- Configure LSP capabilities for Python: ty for everything, BasedPyRight only for renaming
+			-- Configure LSP capabilities for Python: ty is the language server, Ruff only lints and formats
 			vim.api.nvim_create_autocmd("LspAttach", {
 				group = vim.api.nvim_create_augroup("lsp_attach_python_capabilities", { clear = true }),
 				callback = function(args)
@@ -74,19 +56,6 @@ return {
 					if client.name == "ruff" then
 						-- Disable hover in favor of ty
 						client.server_capabilities.hoverProvider = false
-					elseif client.name == "basedpyright" then
-						-- Disable everything - let ty handle everything including renaming
-						client.server_capabilities.hoverProvider = false
-						client.server_capabilities.definitionProvider = false
-						client.server_capabilities.referencesProvider = false
-						client.server_capabilities.documentSymbolProvider = false
-						client.server_capabilities.workspaceSymbolProvider = false
-						client.server_capabilities.implementationProvider = false
-						client.server_capabilities.typeDefinitionProvider = false
-						client.server_capabilities.codeActionProvider = false
-						client.server_capabilities.completionProvider = false
-						client.server_capabilities.signatureHelpProvider = false
-						client.server_capabilities.renameProvider = false
 					end
 				end,
 				desc = "LSP: Configure Python LSP capabilities",
